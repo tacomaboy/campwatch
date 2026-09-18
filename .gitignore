@@ -1,0 +1,26 @@
+# Local configuration - holds your SMTP app password and Discord webhook.
+# watch.py recreates it from defaults on first run, so a fresh clone just works.
+config.json
+
+# Runtime state and output
+state.json
+dashboard_cache.json
+campwatch.log
+probe_results.json
+
+# Stale duplicate left behind by a folder move
+campwatch/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Editor / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

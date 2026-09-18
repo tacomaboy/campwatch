@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CampWatch</title>
+<style>
+  :root {
+    --bg: #11140f;
+    --panel: #191d16;
+    --panel-2: #212619;
+    --line: #2e3626;
+    --text: #e8eade;
+    --muted: #97a189;
+    --accent: #8fbf4d;
+    --accent-dim: #5d7f33;
+    --warn: #d9a441;
+    --bad: #7a3f3f;
+    --radius: 10px;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  header {
+    display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+    padding: 18px 20px; border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; background: var(--bg); z-index: 20;
+  }
+  h1 { font-size: 19px; margin: 0; letter-spacing: -.01em; }
+  h1 span { color: var(--accent); }
+  .sub { color: var(--muted); font-size: 13px; }
+  .wrap { padding: 20px; max-width: 1500px; }
+
+  /* ---------- controls ---------- */
+  .controls {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 16px; margin-bottom: 20px;
+  }
+  .row { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  select, input[type=number] {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 7px; padding: 7px 9px; font: inherit; font-size: 14px;
+  }
+  select:focus, input:focus { outline: 2px solid var(--accent-dim); outline-offset: 1px; }
+  select[multiple] { min-width: 240px; height: 132px; }
+  .checks { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+  .checks label { display: flex; gap: 6px; align-items: center; font-size: 14px; color: var(--text); text-transform: none; letter-spacing: 0; }
+  button {
+    background: var(--accent); color: #12170c; border: 0; border-radius: 7px;
+    padding: 9px 18px; font: inherit; font-weight: 640; cursor: pointer;
+  }
+  button:hover { filter: brightness(1.08); }
+  button:disabled { opacity: .45; cursor: not-allowed; filter: none; }
+  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+
+  /* ---------- progress ---------- */
+  .progress { margin-top: 14px; }
+  .bar { height: 6px; background: var(--panel-2); border-radius: 99px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .3s ease; }
+  .progress .meta { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); margin-top: 7px; }
+
+  /* ---------- stats ---------- */
+  .stats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; min-width: 132px; }
+  .stat b { display: block; font-size: 25px; font-weight: 650; letter-spacing: -.02em; }
+  .stat span { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+
+  /* ---------- grid ---------- */
+  .gridwrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+  table { border-collapse: separate; border-spacing: 0; width: 100%; }
+  th, td { padding: 0; text-align: center; }
+  thead th {
+    position: sticky; top: 0; background: var(--panel-2); z-index: 3;
+    font-size: 12px; font-weight: 600; color: var(--muted);
+    padding: 10px 8px; border-bottom: 1px solid var(--line); white-space: nowrap;
+  }
+  thead th.park-col { text-align: left; left: 0; z-index: 4; }
+  th.park-col, td.park-col {
+    position: sticky; left: 0; background: var(--panel);
+    text-align: left; padding: 8px 14px; min-width: 210px;
+    border-right: 1px solid var(--line); font-weight: 500; font-size: 14px;
+    white-space: nowrap; z-index: 2;
+  }
+  tbody tr:hover td.park-col { background: var(--panel-2); }
+  td.cell { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
+  .chip {
+    display: block; margin: 5px; padding: 11px 6px; border-radius: 7px;
+    font-variant-numeric: tabular-nums; font-weight: 640; font-size: 15px;
+    cursor: pointer; border: 1px solid transparent; transition: transform .08s ease;
+  }
+  .chip:hover { transform: scale(1.06); }
+  .chip.none  { background: #1b1f18; color: #5c6551; cursor: default; }
+  .chip.none:hover { transform: none; }
+  .chip.few   { background: rgba(217,164,65,.17); color: var(--warn); border-color: rgba(217,164,65,.35); }
+  .chip.some  { background: rgba(143,191,77,.16); color: var(--accent); border-color: rgba(143,191,77,.32); }
+  .chip.many  { background: rgba(143,191,77,.30); color: #cbe59a; border-color: rgba(143,191,77,.55); }
+  .chip.err   { background: rgba(122,63,63,.28); color: #d99; cursor: default; }
+  .chip.pending { background: var(--panel-2); color: #444c3c; animation: pulse 1.4s ease-in-out infinite; cursor: default; }
+  @keyframes pulse { 0%,100% { opacity: .45 } 50% { opacity: .9 } }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 12px; font-size: 12.5px; color: var(--muted); align-items: center; }
+  .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+
+  /* ---------- drawer ---------- */
+  .drawer {
+    position: fixed; top: 0; right: 0; height: 100%; width: min(460px, 94vw);
+    background: var(--panel); border-left: 1px solid var(--line);
+    transform: translateX(100%); transition: transform .22s ease; z-index: 50;
+    display: flex; flex-direction: column;
+  }
+  .drawer.open { transform: none; }
+  .drawer header { position: static; border-bottom: 1px solid var(--line); justify-content: space-between; }
+  .drawer .body { overflow-y: auto; padding: 16px 20px; }
+  .site { border: 1px solid var(--line); border-radius: 9px; padding: 12px 14px; margin-bottom: 10px; background: var(--panel-2); display: flex; gap: 12px; }
+  .site .meta { flex: 1 1 auto; min-width: 0; }
+  .site .shot {
+    flex: 0 0 auto; width: 112px; height: 76px; border-radius: 6px;
+    object-fit: cover; background: #1a1f16; cursor: zoom-in; border: 1px solid var(--line);
+  }
+  .site .shot:hover { border-color: var(--accent-dim); }
+  .site h4 { margin: 0 0 6px; font-size: 15px; }
+  .site .tags { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+  .site .tags span { font-size: 11.5px; background: #262d1e; color: var(--muted); padding: 3px 8px; border-radius: 99px; }
+  .site a { color: var(--accent); font-size: 13.5px; font-weight: 600; text-decoration: none; }
+  .site a:hover { text-decoration: underline; }
+  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.5); opacity: 0; pointer-events: none; transition: opacity .22s; z-index: 40; }
+  .scrim.open { opacity: 1; pointer-events: auto; }
+
+  /* ---------- lightbox ---------- */
+  .lightbox {
+    position: fixed; inset: 0; background: rgba(0,0,0,.88); z-index: 60;
+    display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox .hero { max-width: min(92vw, 760px); max-height: 68vh; border-radius: 10px; background: #1a1f16; }
+  .lightbox .cap { color: #dde3d2; font-size: 14px; }
+  .lightbox .strip { display: flex; gap: 8px; }
+  .lightbox .strip img {
+    width: 82px; height: 55px; object-fit: cover; border-radius: 5px;
+    opacity: .45; cursor: pointer; border: 2px solid transparent; background: #1a1f16;
+  }
+  .lightbox .strip img.on { opacity: 1; border-color: var(--accent); }
+  .lightbox .close { position: absolute; top: 18px; right: 22px; }
+
+  .empty { padding: 40px 20px; text-align: center; color: var(--muted); }
+  .errbox { margin-top: 14px; padding: 10px 14px; border-radius: 8px; background: rgba(122,63,63,.2); border: 1px solid var(--bad); color: #e2b3b3; font-size: 13px; font-family: var(--mono); max-height: 150px; overflow-y: auto; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Camp<span>Watch</span></h1>
+  <div class="sub" id="headline">Texas State Parks &mdash; Friday to Sunday availability</div>
+</header>
+
+<div class="wrap">
+
+  <div class="controls">
+    <div class="row">
+      <div class="field">
+        <label for="parks">Parks <span id="parkcount" class="sub"></span></label>
+        <select id="parks" multiple></select>
+      </div>
+      <div class="field">
+        <label for="months">Months</label>
+        <select id="months" multiple size="6" style="min-width:150px;height:132px">
+          <option value="1">January</option><option value="2">February</option>
+          <option value="3">March</option><option value="4">April</option>
+          <option value="5">May</option><option value="6">June</option>
+          <option value="7">July</option><option value="8">August</option>
+          <option value="9">September</option><option value="10">October</option>
+          <option value="11">November</option><option value="12">December</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="year">Year</label>
+        <input type="number" id="year" min="2024" max="2032" style="width:92px">
+      </div>
+      <div class="field">
+        <label for="weekday">Arrive</label>
+        <select id="weekday">
+          <option value="4">Friday</option><option value="5">Saturday</option>
+          <option value="3">Thursday</option><option value="0">Monday</option>
+          <option value="1">Tuesday</option><option value="2">Wednesday</option>
+          <option value="6">Sunday</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="nights">Nights</label>
+        <input type="number" id="nights" min="1" max="14" style="width:74px">
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:16px">
+      <div class="field">
+        <label for="category">Site type</label>
+        <select id="category">
+          <option value="rv">RV sites</option><option value="tent">Tent</option>
+          <option value="cabin">Cabins / lodges</option><option value="shelter">Screened shelters</option>
+          <option value="group">Group</option><option value="equestrian">Equestrian</option>
+          <option value="any">Any</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="minlen">Min length (ft)</label>
+        <input type="number" id="minlen" min="0" max="100" step="5" style="width:92px">
+      </div>
+      <div class="field">
+        <label for="amps">Electric</label>
+        <select id="amps">
+          <option value="0">Any</option><option value="20">20 amp+</option>
+          <option value="30">30 amp+</option><option value="50">50 amp+</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Requirements</label>
+        <div class="checks">
+          <label><input type="checkbox" id="water"> Water</label>
+          <label><input type="checkbox" id="sewer"> Sewer</label>
+          <label><input type="checkbox" id="pull"> Pull-through</label>
+          <label><input type="checkbox" id="pets"> Pets</label>
+        </div>
+      </div>
+      <div class="field">
+        <label for="workers">Speed</label>
+        <select id="workers" title="How many parks to search at once">
+          <option value="2">Gentle (2 at a time)</option>
+          <option value="5">Normal (5 at a time)</option>
+          <option value="8">Fast (8 at a time)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>&nbsp;</label>
+        <div class="checks">
+          <button id="scan">Scan availability</button>
+          <button id="stop" class="ghost" disabled>Stop</button>
+          <label style="margin-left:6px"><input type="checkbox" id="onlyavail"> Only show parks with openings</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="progress" id="progress" hidden>
+      <div class="bar"><i id="barfill"></i></div>
+      <div class="meta"><span id="progtext">&nbsp;</span><span id="progpct"></span></div>
+    </div>
+    <div class="errbox" id="errbox" hidden></div>
+  </div>
+
+  <div class="stats" id="stats" hidden>
+    <div class="stat"><b id="s-sites">0</b><span>Open sites</span></div>
+    <div class="stat"><b id="s-weekends">0</b><span>Weekends w/ openings</span></div>
+    <div class="stat"><b id="s-parks">0</b><span>Parks w/ openings</span></div>
+    <div class="stat"><b id="s-cheapest">&mdash;</b><span>Cheapest / night</span></div>
+  </div>
+
+  <div class="gridwrap" id="gridwrap">
+    <div class="empty" id="empty">Pick your parks and hit <b>Scan availability</b>.<br>
+      <span style="font-size:13px">Parks are searched in parallel &mdash; ten parks across eight weekends takes about 3 minutes.</span>
+    </div>
+    <table id="grid" hidden>
+      <thead><tr id="head"></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <div class="legend">
+    <span><i style="background:#1b1f18"></i>none</span>
+    <span><i style="background:rgba(217,164,65,.5)"></i>1&ndash;2 sites</span>
+    <span><i style="background:rgba(143,191,77,.4)"></i>3&ndash;9 sites</span>
+    <span><i style="background:rgba(143,191,77,.75)"></i>10+ sites</span>
+    <span><i style="background:rgba(122,63,63,.6)"></i>search failed</span>
+    <span style="margin-left:auto" id="stamp"></span>
+  </div>
+</div>
+
+<div class="lightbox" id="lightbox">
+  <button class="ghost close" id="lb-close">Close</button>
+  <img class="hero" id="lb-hero" alt="">
+  <div class="cap" id="lb-cap"></div>
+  <div class="strip" id="lb-strip"></div>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer">
+  <header><h1 id="d-title">Sites</h1><button class="ghost" id="d-close">Close</button></header>
+  <div class="body" id="d-body"></div>
+</aside>
+
+<script>
+const $ = s => document.querySelector(s);
+const PREFS = "campwatch.prefs.v1";
+let POLL = null, LAST = null;
+
+const fmtDate = iso => {
+  const [y,m,d] = iso.split("-").map(Number);
+  const dt = new Date(y, m-1, d);
+  return dt.toLocaleDateString(undefined, {weekday:"short", month:"short", day:"numeric"});
+};
+
+function readForm() {
+  return {
+    parks: [...$("#parks").selectedOptions].map(o => o.value),
+    months: [...$("#months").selectedOptions].map(o => +o.value),
+    year: +$("#year").value,
+    arrive_weekday: +$("#weekday").value,
+    nights: +$("#nights").value,
+    category: $("#category").value,
+    min_length: +$("#minlen").value || 0,
+    min_amps: +$("#amps").value || 0,
+    need_water: $("#water").checked,
+    need_sewer: $("#sewer").checked,
+    pull_through: $("#pull").checked,
+    pets: $("#pets").checked,
+    workers: +$("#workers").value || 5,
+  };
+}
+
+function savePrefs() {
+  try { localStorage.setItem(PREFS, JSON.stringify(readForm())); } catch (e) {}
+}
+
+function applyPrefs(p) {
+  if (!p) return;
+  const set = (sel, vals) => [...$(sel).options].forEach(o => o.selected = vals.map(String).includes(o.value));
+  if (p.parks) set("#parks", p.parks);
+  if (p.months) set("#months", p.months);
+  if (p.year) $("#year").value = p.year;
+  if (p.arrive_weekday !== undefined) $("#weekday").value = p.arrive_weekday;
+  if (p.nights) $("#nights").value = p.nights;
+  if (p.category) $("#category").value = p.category;
+  if (p.min_length !== undefined) $("#minlen").value = p.min_length;
+  if (p.min_amps !== undefined) $("#amps").value = p.min_amps;
+  $("#water").checked = !!p.need_water; $("#sewer").checked = !!p.need_sewer;
+  $("#pull").checked = !!p.pull_through; $("#pets").checked = !!p.pets;
+  if (p.workers) $("#workers").value = p.workers;
+}
+
+async function boot() {
+  const [parks, defs] = await Promise.all([
+    fetch("/api/parks").then(r => r.json()),
+    fetch("/api/defaults").then(r => r.json()),
+  ]);
+  const sel = $("#parks");
+  parks.forEach(p => sel.add(new Option(p.name, p.id)));
+  $("#parkcount").textContent = `(${parks.length} available — ctrl+click for several)`;
+
+  applyPrefs({
+    parks: parks.filter(p => (defs.parks || []).some(n =>
+             p.name.toLowerCase().includes(String(n).toLowerCase()))).map(p => p.id),
+    months: defs.months, year: defs.year, arrive_weekday: defs.arrive_weekday,
+    nights: defs.nights, category: defs.category, min_length: defs.min_length,
+    min_amps: defs.min_amps, need_water: defs.need_water, need_sewer: defs.need_sewer,
+    pull_through: defs.pull_through, pets: defs.pets, workers: defs.workers,
+  });
+  let stored = null;
+  try { stored = JSON.parse(localStorage.getItem(PREFS)); } catch (e) {}
+  applyPrefs(stored);
+
+  await refresh();
+  if (LAST && LAST.running) startPolling();
+}
+
+async function refresh() {
+  const st = await fetch("/api/state").then(r => r.json());
+  LAST = st;
+  render(st);
+  return st;
+}
+
+function startPolling() {
+  clearInterval(POLL);
+  POLL = setInterval(async () => {
+    const st = await refresh();
+    if (!st.running) { clearInterval(POLL); POLL = null; }
+  }, 2000);
+}
+
+function classify(cell) {
+  if (!cell) return ["pending", "·"];
+  if (cell.error) return ["err", "!"];
+  const n = cell.count;
+  if (!n) return ["none", "0"];
+  if (n <= 2) return ["few", String(n)];
+  if (n <= 9) return ["some", String(n)];
+  return ["many", String(n)];
+}
+
+function render(st) {
+  const running = st.running;
+  $("#scan").disabled = running;
+  $("#stop").disabled = !running;
+  $("#progress").hidden = !(running || st.total);
+
+  if (st.total) {
+    const pct = Math.round(100 * st.done / st.total);
+    $("#barfill").style.width = pct + "%";
+    $("#progtext").textContent = running
+      ? `Checking ${st.current || "…"}` : `Finished ${st.done} of ${st.total} searches`;
+    $("#progpct").textContent = `${st.done}/${st.total} · ${pct}%`;
+  }
+
+  const errs = (st.errors || []).filter(e => !e.startsWith("Scan cancelled"));
+  $("#errbox").hidden = errs.length === 0;
+  if (errs.length) $("#errbox").textContent = errs.slice(-6).join("\n");
+
+  if (!st.parks || !st.parks.length || !st.dates || !st.dates.length) {
+    $("#grid").hidden = true; $("#empty").hidden = false; $("#stats").hidden = true;
+    return;
+  }
+  $("#empty").hidden = true; $("#grid").hidden = false; $("#stats").hidden = false;
+
+  // header
+  const head = $("#head");
+  head.innerHTML = '<th class="park-col">Park</th>' +
+    st.dates.map(d => {
+      const end = new Date(...d.split("-").map((v,i)=>i===1?+v-1:+v));
+      end.setDate(end.getDate() + (st.filters?.nights ?? 2));
+      return `<th>${fmtDate(d)}<br><span style="font-weight:400;opacity:.6">to ${end.toLocaleDateString(undefined,{month:"short",day:"numeric"})}</span></th>`;
+    }).join("");
+
+  // body
+  const onlyAvail = $("#onlyavail").checked;
+  const rows = [];
+  let totalSites = 0, cheapest = null;
+  const weekendsWith = new Set(), parksWith = new Set();
+
+  st.parks.forEach(p => {
+    const cells = st.dates.map(d => st.cells[`${p.id}|${d}`]);
+    const sum = cells.reduce((a,c) => a + ((c && c.count) || 0), 0);
+    totalSites += sum;
+    cells.forEach((c,i) => {
+      if (c && c.count) { weekendsWith.add(st.dates[i]); parksWith.add(p.id); }
+      (c?.sites || []).forEach(s => {
+        const pr = parseFloat(s.price);
+        if (!isNaN(pr) && (cheapest === null || pr < cheapest)) cheapest = pr;
+      });
+    });
+    if (onlyAvail && sum === 0) return;
+    rows.push(`<tr><td class="park-col">${p.name}</td>` +
+      st.dates.map((d,i) => {
+        const [cls, label] = classify(cells[i]);
+        const clickable = cells[i] && cells[i].count;
+        return `<td class="cell"><span class="chip ${cls}"${clickable ? ` data-k="${p.id}|${d}"` : ""}>${label}</span></td>`;
+      }).join("") + "</tr>");
+  });
+
+  $("#rows").innerHTML = rows.length ? rows.join("")
+    : `<tr><td class="park-col">&mdash;</td><td class="cell" colspan="${st.dates.length}"><div class="empty">No parks with openings. Untick the filter to see everything.</div></td></tr>`;
+
+  $("#s-sites").textContent = totalSites;
+  $("#s-weekends").textContent = weekendsWith.size;
+  $("#s-parks").textContent = parksWith.size;
+  $("#s-cheapest").textContent = cheapest === null ? "—" : "$" + cheapest.toFixed(2);
+  $("#stamp").textContent = st.finished ? "Last scan " + new Date(st.finished).toLocaleString()
+                          : (running ? "Scanning…" : "");
+}
+
+// ---- drawer ----
+let SITES = [];   // sites currently shown in the drawer, for the lightbox
+
+function stayLabel(s) {
+  if (!s.arrive || !s.nights) return "Open on ReserveAmerica";
+  const [y, m, d] = s.arrive.split("-").map(Number);
+  const a = new Date(y, m - 1, d), b = new Date(y, m - 1, d + s.nights);
+  const o = {month: "short", day: "numeric"};
+  return `Book ${a.toLocaleDateString(undefined, o)}–${b.toLocaleDateString(undefined, o)}`;
+}
+
+function openDrawer(key) {
+  const cell = LAST?.cells?.[key];
+  if (!cell || !cell.sites?.length) return;
+  const [pid, d] = key.split("|");
+  const park = LAST.parks.find(p => p.id === pid);
+  SITES = cell.sites;
+  $("#d-title").textContent = `${park ? park.name : pid} · ${fmtDate(d)}`;
+  $("#d-body").innerHTML = SITES.map((s, i) => `
+    <div class="site">
+      ${(s.photos && s.photos.length) ? `<img class="shot" loading="lazy" data-i="${i}"
+           src="${s.photos[0].thumb}" alt="Photo of site ${s.site}"
+           onerror="this.remove()">` : ""}
+      <div class="meta">
+        <h4>${s.site} <span style="color:var(--muted);font-weight:400">${s.loop || ""}</span></h4>
+        <div style="font-size:13.5px;color:var(--muted)">${s.site_type || ""}</div>
+        <div class="tags">
+          ${s.length ? `<span>${s.length} ft</span>` : ""}
+          ${s.driveway && s.driveway.split(" ").slice(1).join(" ") ? `<span>${s.driveway.split(" ").slice(1).join(" ")}</span>` : ""}
+          ${s.electric ? `<span>${s.electric}</span>` : ""}
+          ${s.max_people ? `<span>sleeps ${s.max_people}</span>` : ""}
+          ${s.price ? `<span>$${s.price}/night</span>` : ""}
+        </div>
+        <a href="${s.url}" target="_blank" rel="noopener">${stayLabel(s)} &rarr;</a>
+      </div>
+    </div>`).join("");
+  $("#drawer").classList.add("open"); $("#scrim").classList.add("open");
+}
+function closeDrawer() { $("#drawer").classList.remove("open"); $("#scrim").classList.remove("open"); }
+
+// ---- lightbox ----
+const LB = {photos: [], idx: 0, title: ""};
+
+function openLightbox(i) {
+  const s = SITES[i];
+  if (!s || !s.photos || !s.photos.length) return;
+  LB.title = `${s.site}${s.loop ? " · " + s.loop : ""}`;
+  // Photo count varies per site, so show photo 0 (always present) immediately
+  // and prune any candidates that 404 once we know which ones resolve.
+  LB.photos = s._verified || s.photos;
+  LB.idx = 0;
+  drawLightbox();
+  $("#lightbox").classList.add("open");
+  if (!s._verified) verifyPhotos(s);
+}
+
+function verifyPhotos(s) {
+  Promise.all(s.photos.map(p => new Promise(resolve => {
+    const probe = new Image();
+    probe.onload = () => resolve(p);
+    probe.onerror = () => resolve(null);
+    probe.src = p.thumb;
+  }))).then(found => {
+    const ok = found.filter(Boolean);
+    if (!ok.length) return;
+    s._verified = ok;
+    if (!$("#lightbox").classList.contains("open")) return;
+    const current = LB.photos[LB.idx];
+    LB.photos = ok;
+    const moved = ok.findIndex(p => p.thumb === (current && current.thumb));
+    LB.idx = moved >= 0 ? moved : 0;
+    drawLightbox();
+  });
+}
+function drawLightbox() {
+  const hero = $("#lb-hero");
+  hero.style.visibility = "";
+  hero.onerror = () => { hero.style.visibility = "hidden"; };
+  hero.src = LB.photos[LB.idx].large;
+  hero.alt = `${LB.title}, photo ${LB.idx + 1}`;
+  $("#lb-cap").textContent = `${LB.title} · ${LB.idx + 1} of ${LB.photos.length}`;
+  $("#lb-strip").innerHTML = LB.photos.map((p, i) =>
+    `<img src="${p.thumb}" data-i="${i}" class="${i === LB.idx ? "on" : ""}"
+          alt="" onerror="this.remove()">`).join("");
+}
+function stepLightbox(n) {
+  if (!LB.photos.length) return;
+  LB.idx = (LB.idx + n + LB.photos.length) % LB.photos.length;
+  drawLightbox();
+}
+function closeLightbox() { $("#lightbox").classList.remove("open"); }
+
+$("#d-body").addEventListener("click", e => {
+  const shot = e.target.closest(".shot");
+  if (shot) openLightbox(+shot.dataset.i);
+});
+$("#lb-strip").addEventListener("click", e => {
+  const t = e.target.closest("img[data-i]");
+  if (t) { LB.idx = +t.dataset.i; drawLightbox(); }
+});
+$("#lb-close").addEventListener("click", closeLightbox);
+$("#lightbox").addEventListener("click", e => { if (e.target.id === "lightbox") closeLightbox(); });
+
+// ---- events ----
+$("#rows").addEventListener("click", e => {
+  const chip = e.target.closest(".chip[data-k]");
+  if (chip) openDrawer(chip.dataset.k);
+});
+$("#d-close").addEventListener("click", closeDrawer);
+$("#scrim").addEventListener("click", closeDrawer);
+document.addEventListener("keydown", e => {
+  const lbOpen = $("#lightbox").classList.contains("open");
+  if (e.key === "Escape") { lbOpen ? closeLightbox() : closeDrawer(); }
+  else if (lbOpen && e.key === "ArrowRight") stepLightbox(1);
+  else if (lbOpen && e.key === "ArrowLeft") stepLightbox(-1);
+});
+$("#onlyavail").addEventListener("change", () => LAST && render(LAST));
+
+$("#scan").addEventListener("click", async () => {
+  const body = readForm();
+  if (!body.parks.length) { alert("Pick at least one park."); return; }
+  if (!body.months.length) { alert("Pick at least one month."); return; }
+  savePrefs();
+  $("#scan").disabled = true;
+  const r = await fetch("/api/scan", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body),
+  }).then(r => r.json());
+  if (!r.ok) { alert(r.error || "Could not start the scan."); $("#scan").disabled = false; return; }
+  await refresh(); startPolling();
+});
+
+$("#stop").addEventListener("click", async () => {
+  await fetch("/api/stop", {method: "POST", headers: {"Content-Type":"application/json"}, body: "{}"});
+  refresh();
+});
+
+["#parks","#months","#year","#weekday","#nights","#category","#minlen","#amps","#water","#sewer","#pull","#pets","#workers"]
+  .forEach(s => $(s).addEventListener("change", savePrefs));
+
+boot();
+</script>
+</body>
+</html>
