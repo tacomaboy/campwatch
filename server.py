@@ -167,6 +167,7 @@ class ScanState:
                     self.add_error(f"{name} {day:%m/%d}: {error}")
             else:
                 self.set_cell(key, {"count": len(found),
+                                    "total": getattr(found, "total", None),
                                     "sites": [s.to_dict() for s in found],
                                     "error": None})
             self.bump(f"{name} - {day:%b %d}")

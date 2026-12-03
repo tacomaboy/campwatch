@@ -78,9 +78,15 @@ python watch.py --loop
 | `arrive_weekday` | `4` = Friday (0 = Monday). |
 | `nights` | `2` → arrive Friday, leave Sunday. |
 | `category` | `rv`, `tent`, `cabin`, `shelter`, `group`, `equestrian`, `any`. |
-| `min_length` | Feet of rig you need to fit. Filtered server-side *and* re-checked locally. |
-| `min_amps` | `15`, `20`, `30`, `50`, or `null`. |
-| `need_water`, `need_sewer`, `pull_through`, `pets` | Extra hookup / site filters. |
+| `min_length` | Feet of rig you need to fit. Filtered server-side *and* re-checked locally. RV only. |
+| `min_amps` | `15`, `20`, `30`, `50`, or `null`. RV only. |
+| `need_water`, `need_sewer`, `pull_through` | Hookup / driveway filters. RV only. |
+| `pets` | Pet-friendly sites. Applies to every site type. |
+
+The RV-only filters are ignored for cabins, tents and every other site type. They
+describe the rig you're bringing, and sending them anyway silently empties the
+results: a cabin search with a 30 ft minimum length returns nothing, because
+cabins have no driveway length.
 | `parks` | Park names (partial names work) or numeric ids. |
 | `workers` | Parks searched at once. `5` is the measured sweet spot; drop to `2` to be gentler. |
 | `loop_minutes` | Gap between passes in `--loop` mode. |

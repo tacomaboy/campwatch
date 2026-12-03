@@ -96,6 +96,9 @@
   .chip:hover { transform: scale(1.06); }
   .chip.none  { background: #1b1f18; color: #5c6551; cursor: default; }
   .chip.none:hover { transform: none; }
+  .chip.nomatch { background: transparent; color: #4a5242; border: 1px dashed #2e3626; cursor: default; font-weight: 400; }
+  .chip.nomatch:hover { transform: none; }
+  .off { opacity: .4; }
   .chip.few   { background: rgba(217,164,65,.17); color: var(--warn); border-color: rgba(217,164,65,.35); }
   .chip.some  { background: rgba(143,191,77,.16); color: var(--accent); border-color: rgba(143,191,77,.32); }
   .chip.many  { background: rgba(143,191,77,.30); color: #cbe59a; border-color: rgba(143,191,77,.55); }
@@ -204,6 +207,7 @@
           <option value="group">Group</option><option value="equestrian">Equestrian</option>
           <option value="any">Any</option>
         </select>
+        <span class="sub" id="vehint" hidden>Length &amp; hookup filters apply to RV sites only</span>
       </div>
       <div class="field">
         <label for="minlen">Min length (ft)</label>
@@ -267,7 +271,8 @@
     </table>
   </div>
   <div class="legend">
-    <span><i style="background:#1b1f18"></i>none</span>
+    <span><i style="border:1px dashed #4a5242"></i>&ndash; no sites of this type</span>
+    <span><i style="background:#1b1f18"></i>0 all booked</span>
     <span><i style="background:rgba(217,164,65,.5)"></i>1&ndash;2 sites</span>
     <span><i style="background:rgba(143,191,77,.4)"></i>3&ndash;9 sites</span>
     <span><i style="background:rgba(143,191,77,.75)"></i>10+ sites</span>
@@ -358,6 +363,7 @@ async function boot() {
   let stored = null;
   try { stored = JSON.parse(localStorage.getItem(PREFS)); } catch (e) {}
   applyPrefs(stored);
+  syncVehicleControls();
 
   await refresh();
   if (LAST && LAST.running) startPolling();
@@ -382,7 +388,9 @@ function classify(cell) {
   if (!cell) return ["pending", "·"];
   if (cell.error) return ["err", "!"];
   const n = cell.count;
-  if (!n) return ["none", "0"];
+  // total === 0: the park has no sites of this type (or none pass the filters),
+  // which is a different answer from "it has them but they're all booked".
+  if (!n) return cell.total === 0 ? ["nomatch", "–"] : ["none", "0"];
   if (n <= 2) return ["few", String(n)];
   if (n <= 9) return ["some", String(n)];
   return ["many", String(n)];
@@ -575,6 +583,20 @@ document.addEventListener("keydown", e => {
   else if (lbOpen && e.key === "ArrowLeft") stepLightbox(-1);
 });
 $("#onlyavail").addEventListener("change", () => LAST && render(LAST));
+
+// Length / amps / hookups describe the RV you bring; the server ignores them for
+// every other site type, so grey them out rather than let them look active.
+function syncVehicleControls() {
+  const rv = $("#category").value === "rv";
+  ["#minlen", "#amps"].forEach(s => {
+    $(s).disabled = !rv; $(s).closest(".field").classList.toggle("off", !rv);
+  });
+  ["#water", "#sewer", "#pull"].forEach(s => {
+    $(s).disabled = !rv; $(s).closest("label").classList.toggle("off", !rv);
+  });
+  $("#vehint").hidden = rv;
+}
+$("#category").addEventListener("change", syncVehicleControls);
 
 $("#scan").addEventListener("click", async () => {
   const body = readForm();

@@ -53,6 +53,12 @@ CATEGORIES = {
 # Electrical service select (camping_<cat>_218).
 AMP_CODES = {15: "3002", 20: "3003", 30: "3004", 50: "3005"}
 
+# Length, amps, water, sewer and pull-through describe the rig you are bringing,
+# so they only mean something for RV searches. Sent with any other site type
+# they silently exclude everything - a cabin search with a 30ft minimum length
+# returns zero rows, because cabins have no driveway length.
+VEHICLE_CATEGORIES = {"rv"}
+
 # Per-category equipment attribute ids (camping_<cat>_<attr>).
 ATTR_OCCUPANTS = "3012"
 ATTR_LENGTH = "3013"
@@ -86,6 +92,17 @@ class SearchError(RuntimeError):
 
 class Throttled(SearchError):
     """The site answered with a rate-limit / blocked status."""
+
+
+class Results(list):
+    """The available sites from one search, plus how many sites it matched.
+
+    `total` tells "this park has no sites of this type" (0) apart from "it has
+    them but every one is booked" (> 0 with nothing available). It counts the
+    rows on the first result page, so it is capped at PAGE_SIZE - which is fine,
+    since only zero versus non-zero matters.
+    """
+    total: int = 0
 
 
 @dataclass
@@ -292,11 +309,18 @@ class Client:
                park_name: str = "", category: str = "rv",
                min_length: int | None = None, min_amps: int | None = None,
                need_water: bool = False, need_sewer: bool = False,
-               pull_through: bool = False, pets: bool = False) -> list[Site]:
-        """Return the available sites at one park for `arrive` + `nights`."""
+               pull_through: bool = False, pets: bool = False) -> Results:
+        """Return the available sites at one park for `arrive` + `nights`.
+
+        The vehicle filters (length, amps, water, sewer, pull-through) are
+        ignored unless `category` is in VEHICLE_CATEGORIES.
+        """
         if category not in CATEGORIES:
             raise ValueError(f"unknown category {category!r}; "
                              f"expected one of {sorted(CATEGORIES)}")
+        if category not in VEHICLE_CATEGORIES:
+            min_length = min_amps = None
+            need_water = need_sewer = pull_through = False
 
         opener = self._new_session()
         park_url = f"{BASE}/campgroundDetails.do?contractCode={CONTRACT}&parkId={park_id}"
@@ -366,7 +390,9 @@ class Client:
         if min_length:
             available = [s for s in available if s.length is None or s.length >= min_length]
         self._log(f"{len(sites)} rows parsed, {len(available)} available")
-        return available
+        result = Results(available)
+        result.total = len(sites)
+        return result
 
 
 # ---------------------------------------------------------------- parallel scan
